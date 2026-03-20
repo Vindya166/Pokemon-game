@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pokémon Boss Game</title>
+
+<style>
+body { margin:0; overflow:hidden; background:black; font-family:Arial;}
+canvas { display:block; margin:auto; background:#4caf50;}
+
+.screen {
+  position:absolute;
+  top:0; left:0;
+  width:100%; height:100%;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  flex-direction:column;
+  background:rgba(0,0,0,0.9);
+  color:white;
+  font-size:30px;
+}
+
+button { padding:10px 20px; margin:10px; font-size:20px;}
+
+#ui { position:absolute; top:10px; left:10px; color:white;}
+
+#bossBar {
+  position:absolute;
+  top:0; left:0;
+  width:100%;
+  height:20px;
+  background:red;
+}
+#bossHP {
+  height:100%;
+  width:100%;
+  background:purple;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu" class="screen">
+  <div>⚡ Pokémon Boss Game ⚡</div>
+  <button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="gameOver" class="screen" style="display:none;">
+  💀 GAME OVER
+  <button onclick="restart()">Restart</button>
+</div>
+
+<div id="win" class="screen" style="display:none;">
+  🏆 YOU WIN!
+  <button onclick="restart()">Play Again</button>
+</div>
+
+<div id="bossBar"><div id="bossHP"></div></div>
+
+<div id="ui">
+HP: <span id="hp">100</span> |
+LVL: <span id="lvl">1</span>
+</div>
+
+<canvas id="game" width="800" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player, boss, lastHit, lastDir;
+
+// Start
+function startGame(){
+  document.getElementById("menu").style.display="none";
+  init();
+}
+
+// Restart
+function restart(){
+  document.getElementById("gameOver").style.display="none";
+  document.getElementById("win").style.display="none";
+  init();
+}
+
+// Init
+function init(){
+  player = {
+    x:100,y:100,hp:100,level:1,
+    shield:0,lastShield:0,lastDash:0
+  };
+
+  boss = {
+    x:600,y:200,hp:300,maxHp:300,
+    active:true,phase:1
+  };
+
+  lastHit = 0;
+  lastDir = "right";
+}
+
+// Controls
+document.addEventListener("keydown", e=>{
+  if(e.key=="ArrowUp") move("up");
+  if(e.key=="ArrowDown") move("down");
+  if(e.key=="ArrowLeft") move("left");
+  if(e.key=="ArrowRight") move("right");
+  if(e.key==" ") attack();
+  if(e.key=="Shift") dash();
+});
+
+// Movement
+function move(dir){
+  lastDir=dir;
+  if(dir=="up") player.y-=15;
+  if(dir=="down") player.y+=15;
+  if(dir=="left") player.x-=15;
+  if(dir=="right") player.x+=15;
+}
+
+// Attack
+function attack(){
+  if(dist(player,boss)<70){
+    boss.hp -= 15;
+  }
+}
+
+// Dash
+function dash(){
+  let s=60;
+  if(lastDir=="up") player.y-=s;
+  if(lastDir=="down") player.y+=s;
+  if(lastDir=="left") player.x-=s;
+  if(lastDir=="right") player.x+=s;
+}
+
+// Shield regen
+setInterval(()=>{
+  if(player && player.shield<100) player.shield+=1;
+},100);
+
+// Boss AI
+function bossAI(){
+  if(!boss.active) return;
+
+  if(boss.hp < boss.maxHp/2){
+    boss.phase = 2;
+  }
+
+  let speed = boss.phase==1 ? 2 : 4;
+
+  if(boss.x<player.x) boss.x+=speed;
+  if(boss.x>player.x) boss.x-=speed;
+  if(boss.y<player.y) boss.y+=speed;
+  if(boss.y>player.y) boss.y-=speed;
+
+  if(dist(player,boss)<40){
+    damage(10 + boss.phase*5);
+  }
+
+  if(Math.random()<0.01){
+    damage(15 + boss.phase*5);
+  }
+
+  if(player.hp<=0){
+    document.getElementById("gameOver").style.display="flex";
+  }
+
+  if(boss.hp<=0){
+    boss.active=false;
+    document.getElementById("win").style.display="flex";
+  }
+}
+
+// Damage
+function damage(d){
+  let now=Date.now();
+  if(now-lastHit>800){
+    if(player.shield>0){
+      player.shield-=d;
+    } else {
+      player.hp-=d;
+    }
+    lastHit=now;
+  }
+}
+
+// Draw
+function draw(){
+  ctx.clearRect(0,0,800,500);
+
+  // Player
+  ctx.fillStyle="yellow";
+  ctx.fillRect(player.x,player.y,30,30);
+
+  // Boss
+  if(boss.active){
+    ctx.fillStyle="purple";
+    ctx.beginPath();
+    ctx.arc(boss.x,boss.y,30,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // Shield effect
+  if(player.shield>0){
+    ctx.strokeStyle="cyan";
+    ctx.beginPath();
+    ctx.arc(player.x+15,player.y+15,25,0,Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+// UI
+function updateUI(){
+  if(!player) return;
+
+  document.getElementById("hp").innerText=Math.floor(player.hp);
+  document.getElementById("lvl").innerText=player.level;
+  document.getElementById("bossHP").style.width=
+    (boss.hp/boss.maxHp*100)+"%";
+}
+
+// Distance
+function dist(a,b){
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+// Loop
+function loop(){
+  if(player){
+    bossAI();
+    updateUI();
+    draw();
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
